@@ -1,4 +1,3 @@
-
 import java.awt.Color;
 import java.awt.Graphics;
 import java.util.ArrayList;
@@ -10,15 +9,25 @@ import java.util.concurrent.Semaphore;
  */
 public class World {
 
+    public static enum Behavior {
+        SPH,
+        RIGID,
+        BOIDS
+    };
+    public static Behavior currentBehavior = Behavior.SPH;
+
     // The terrain is divided in squares.
     private ArrayList<ArrayList<Square>> tab;
     private ArrayList<Particle> transferList;
     private int nbLines, nbColumns;
     private double xMin, xMax, yMin, yMax;
     private double elemSize;
+    private double defaultRadius;
 
     // Elasticity of the outer boundaries of the terrain
     private double boundaryElasticity = 0.01;
+
+    public static double universalGravityConstant = 1; // Universal constant of gravity
 
     // The objects that interact with the particles.
     private ArrayList<Rectangle> rectangleList;
@@ -39,8 +48,10 @@ public class World {
     // Radius of the particles.
     private double radius = 1.0;
 
-    private double gravitySave = -80.0; //-800.0;
+    private double gravitySave = -1.0;
     private double gravity;
+
+    private boolean selfGravityActive;
 
     private boolean mustReact;
 
@@ -86,35 +97,44 @@ public class World {
         // south-west; south; south-east; east.
         // The neighbors are:
         // north; south; east; west.
-        for (int i = 0; i < this.tab.size(); i++) {
-            for (int j = 0; j < this.tab.get(i).size(); j++) {
-                Square c = this.getSquare(i, j);
+        for (int row = 0; row < this.tab.size(); row++) {
+            for (int col = 0; col < this.tab.get(row).size(); col++) {
+                Square c = this.getSquare(row, col);
 
-                // Dependancies.
-                c.setDependancy(this.getSquare(i + 1, j - 1));
-                c.setDependancy(this.getSquare(i + 1, j));
-                c.setDependancy(this.getSquare(i + 1, j + 1));
-                c.setDependancy(this.getSquare(i, j + 1));
+                // itself
+                c.setDependancy(this.getSquare(row, col));
+                // E
+                c.setDependancy(this.getSquare(row, col + 1));
+                // SE
+                c.setDependancy(this.getSquare(row + 1, col + 1));
+                // S
+                c.setDependancy(this.getSquare(row + 1, col));
+                // SW
+                c.setDependancy(this.getSquare(row + 1, col - 1));
 
-                // Neighbors
-                c.setNeighbor(this.getSquare(i + 1, j));
-                c.setNeighbor(this.getSquare(i - 1, j));
-
-                c.setNeighbor(this.getSquare(i, j + 1));
-                c.setNeighbor(this.getSquare(i, j - 1));
+//                // Dependancies. Each square has for dependencies the 8 squares arount it, as well as itself.
+//                for (int iNeigh = row - 1; iNeigh <= row + 1; iNeigh++) {
+//                    for (int jNeigh = col - 1; jNeigh <= col + 1; jNeigh++) {
+//                        Square potentialDependency = this.getSquare(iNeigh, jNeigh);
+//                        if (potentialDependency != null) {
+//                            c.setDependancy(potentialDependency);
+//                        }
+//                    }
+//                }
             }
         }
-
         this.xMin = this.getSquare(0, 0).getXMin();
         this.xMax = this.getSquare(0, this.nbColumns - 1).getXMax();
         this.yMin = this.getSquare(this.nbLines - 1, 0).getYMin();
         this.yMax = this.getSquare(0, 0).getYMax();
         this.elemSize = elemSize;
-        this.transferList = new ArrayList<Particle>(0);
-        this.rectangleList = new ArrayList<Rectangle>(0);
+        this.defaultRadius = elemSize / 4;
+        this.transferList = new ArrayList<>(0);
+        this.rectangleList = new ArrayList<>(0);
         this.rectangleBeingDrawn = false;
         this.nbCTRLPressed = 0;
-        this.gravity = 0;// gravitySave;
+        this.gravity = 0;
+        this.selfGravityActive = true;
         this.mustReact = false;
         this.instantSpeedDisplay = "v";
         this.selectionBeingMoved = false;
@@ -256,6 +276,18 @@ public class World {
     }
 
     /**
+     * Build the list of all the squares. Not to be used from outside
+     * (probably).
+     */
+    private ArrayList<Square> getAllSquares() {
+        ArrayList<Square> allSquares = new ArrayList<>();
+        for (ArrayList<Square> line : tab) {
+            allSquares.addAll(line);
+        }
+        return allSquares;
+    }
+
+    /**
      * Get the terrain width.
      */
     public double getWidth() {
@@ -339,7 +371,7 @@ public class World {
     public void evoluerAuto(double dt) {
 
         if (this.isRunning) {
-            this.evoluer(dt);
+            this.step(dt);
         }
     }
 
@@ -349,84 +381,126 @@ public class World {
      */
     public void evoluerManuel(double dt) {
         if (!this.isRunning) {
-            this.evoluer(dt);
+            this.step(dt);
         }
     }
 
     /**
      * Compute one step of evolution.
      */
-    protected synchronized void evoluer(double dt) {
+    protected synchronized void step(double dt) {
         this.step++;
+        if (step % 100 == 0) {
+            System.out.println("Step " + step);
+        }
         try {
             sem.acquire();
 
-            // Reset previous values
-            for (ArrayList<Square> line : this.tab) {
-                for (Square s : line) {
+            switch (currentBehavior) {
+            case RIGID:
+
+                for (Square s : getAllSquares()) {
                     s.razDensitiesAndForces();
                 }
-            }
 
-            // Process sources and holes.
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).processSourcesAndHoles();
-                }
-            }
+                computeGravityEffects(dt);
+                computeCollisions();
 
-            // Rectangle repulsion on the particles.
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).processRectangles(this.rectangleList);
+                // Use current force to change particle speeds
+                for (Square s : getAllSquares()) {
+                    s.updateParticleSpeeds(dt);
                 }
-            }
+                for (Square s : getAllSquares()) {
+                    s.moveParticles(dt, transferList);
+                }
+                break;
+            case BOIDS:
+                for (Square s : getAllSquares()) {
+                    s.computeBoidSpeeds();
+                }
+                for (Square s : getAllSquares()) {
+                    s.updateParticleSpeeds(dt);
+                }
+                for (Square s : getAllSquares()) {
+                    s.moveParticles(dt, transferList);
+                }
 
-//            Density computation
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).computeDensities();
-                }
-            }
-//            Pressure computation
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).computePressure();
-                }
-            }
-            // Collisions on wall squares.
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    Square c = this.getSquare(i, j);
-                    if (c.isWall()) {
-                        c.processWall();
+                break;
+            case SPH:
+
+                // Reset previous values
+                for (ArrayList<Square> line : this.tab) {
+                    for (Square s : line) {
+                        s.razDensitiesAndForces();
                     }
                 }
-            }
-            // Viscosity and pressure forces computation
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).computeForces();
+
+                computeGravityEffects(dt);
+
+                // Update the speed of the particles
+                for (ArrayList<Square> row : tab) {
+                    for (Square s : row) {
+                        s.updateParticleSpeeds(dt);
+                    }
                 }
+//                // Move the particles at their current speed.
+                for (ArrayList<Square> row : tab) {
+                    for (Square s : row) {
+                        s.moveParticles(dt, transferList);
+                    }
+                }
+
+//                // Process sources and holes.
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).processSourcesAndHoles();
+//                    }
+//                }
+//                // Density computation
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computeDensities();
+//                    }
+//                }
+//                // Pressure computation
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computePressure();
+//                    }
+//                }
+//
+//                // Compute the volumes of the particles
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computeVolumes();
+//                    }
+//                }
+//
+//                // Pressure forces computation
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computePressureForce();
+//                    }
+//                }
+//                // Lennard-Jones forces computation
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computeCustomForce();
+//                    }
+//                }
+//                // Viscosity forces computation
+//                for (int i = 0; i < this.nbLines; i++) {
+//                    for (int j = 0; j < this.nbColumns; j++) {
+//                        this.getSquare(i, j).computeViscosityForce(dt);
+//                    }
+//                }
+                break;
+            default:
+                break;
             }
 
-            // Gravity forces apply through the whole space.
-            applyGravity(dt);
-
-            // Compute the speed of all particles of each square.
-            for (int i = 0; i < this.nbLines; i++) {
-                for (int j = 0; j < this.nbColumns; j++) {
-                    this.getSquare(i, j).computeSpeed(dt, this.gravity);
-                }
-            }
-
-            // Move the particles at their current speed.
-            for (int i = 0; i < this.tab.size(); i++) {
-                ArrayList<Square> ligne = this.tab.get(i);
-                for (int j = 0; j < ligne.size(); j++) {
-                    this.getSquare(i, j).moveContent(dt, this.transferList);
-                }
-            }
+            // Compute the interaction between the rectangles and the particles.
+            computeRectangleParticleInteractions();
 
             // Replace in the proper square the particles that just left their previous square,
             // and bounce the speed of those that reach the terrain limits.
@@ -456,13 +530,30 @@ public class World {
                     p.setVx(-p.getVx() * boundaryElasticity);
                     p.setX(this.xMin + (this.xMin - p.getX()));
                 }
-
                 this.reinjectParticle(p, dt);
             }
         } catch (InterruptedException ex) {
             System.out.println("World.evolve: InterruptedException");
         }
         sem.release();
+    }
+
+    private void computeGravityEffects(double dt) {
+        // Gravity forces apply through the whole space, when active.
+//        System.out.println("computeGravityEffects, dt: " + dt + ", selfGravityActive: " + selfGravityActive);
+
+        if (selfGravityActive) {
+            applySelfGravity(dt);
+        }
+
+        // The uniform gravity pulls the particles down, only when active.
+        if (this.gravity != 0) {
+            for (int i = 0; i < this.nbLines; i++) {
+                for (int j = 0; j < this.nbColumns; j++) {
+                    this.getSquare(i, j).computeGravityForce(dt, this.gravity);
+                }
+            }
+        }
     }
 
     /**
@@ -536,7 +627,7 @@ public class World {
     /**
      * Display the terrain.
      */
-    public void display(Graphics g, double x0, double y0, double zoom, int panelHeight, int panelWidth) {
+    public void paint(Graphics g, double x0, double y0, double zoom, int panelHeight, int panelWidth) {
 
         try {
             // System.out.println("Display is trying to get the semaphore.");
@@ -553,21 +644,27 @@ public class World {
 
             for (int i = 0; i < this.tab.size(); i++) {
                 for (int j = 0; j < this.tab.get(i).size(); j++) {
-                    this.getSquare(i, j).displayBackground(g, x0, y0, zoom, panelHeight, this.instantSpeedDisplay);
+                    this.getSquare(i, j).paintBackground(g, x0, y0, zoom, panelHeight, this.instantSpeedDisplay);
                 }
             }
             for (int i = 0; i < this.tab.size(); i++) {
                 for (int j = 0; j < this.tab.get(i).size(); j++) {
-                    this.getSquare(i, j).displayParticles(g, x0, y0, zoom, panelHeight, this.instantSpeedDisplay);
+                    this.getSquare(i, j).paintParticles(g, x0, y0, zoom, panelHeight, this.instantSpeedDisplay);
                 }
             }
             if (this.rectangleBeingDrawn) {
                 this.displaySelectionRectangle(g, x0, y0, zoom, panelHeight);
             }
+//            displayParticleLinks(g, x0, y0, zoom, panelHeight, panelWidth);
 
         } catch (InterruptedException ex) {
             System.out.println("Display threw an exception.");
         }
+        g.setColor(Color.red);
+        int originLength = 30;
+        g.drawLine((int) x0, panelHeight - (int) y0, (int) x0 + originLength, panelHeight - ((int) y0));
+        g.drawLine((int) x0, panelHeight - (int) y0, (int) x0, panelHeight - ((int) y0 + originLength));
+
         sem.release();
 
     }
@@ -620,32 +717,35 @@ public class World {
 
             if (tool != null) {
                 switch (tool) {
-                    case PARTICLE_SELECTION:
-                        this.selectParticles();
-                        break;
-                    case PARTICLE_CREATION:
-                        this.createParticles();
-                        break;
-                    case RECTANGLE:
-                        this.createRectangle();
-                        break;
-                    case RECTANGLE_SELECTION:
-                        this.selectRectangles();
-                        break;
-                    case WALL_SQUARE:
-                        this.addWalls();
-                        break;
-                    case SOURCE_SQUARE:
-                        this.addSources(true);
-                        break;
-                    case HOLE_SQUARE:
-                        this.addSources(false);
-                        break;
-                    case EMPTY_SQUARE:
-                        this.addEmptySquares();
-                        break;
-                    default:
-                        break;
+                case PARTICLE_SELECTION:
+                    this.selectParticles();
+                    break;
+                case PARTICLE_CREATION:
+                    this.createParticles();
+                    break;
+                case FIXED_PARTICLE_CREATION:
+                    this.createParticles(false);
+                    break;
+                case RECTANGLE:
+                    this.createRectangle();
+                    break;
+                case RECTANGLE_SELECTION:
+                    this.selectRectangles();
+                    break;
+                case WALL_SQUARE:
+                    this.addWalls();
+                    break;
+                case SOURCE_SQUARE:
+                    this.addSources(true);
+                    break;
+                case HOLE_SQUARE:
+                    this.addSources(false);
+                    break;
+                case EMPTY_SQUARE:
+                    this.addEmptySquares();
+                    break;
+                default:
+                    break;
                 }
             }
         }
@@ -665,7 +765,7 @@ public class World {
                 for (int j = 0; j < this.tab.get(i).size(); j++) {
                     Square c = this.getSquare(i, j);
                     c.moveSelectedContent(dx, dy);
-                    c.cancelSpeedOfSelection();
+//                    c.cancelSpeedOfSelection();
                 }
             }
             for (Rectangle r : rectangleList) {
@@ -712,6 +812,18 @@ public class World {
         for (ArrayList<Square> list : this.tab) {
             for (Square s : list) {
                 s.blockSpeeds();
+            }
+        }
+    }
+
+    /**
+     * Set the speed of all selected particles.
+     *
+     */
+    public void setSpeeds() {
+        for (ArrayList<Square> list : this.tab) {
+            for (Square s : list) {
+                s.setSpeeds();
             }
         }
     }
@@ -781,7 +893,12 @@ public class World {
             if (!nextSourcesType.equals("typeA")) {
                 System.out.println("World.createOneParticle: type incorrect");
             }
-            target.createParticle(x, y, vx, vy, nextSourcesType);
+//            if (currentBehavior.equals(Behavior.RIGID)) {
+//                target.createParticle(x, y, vx, vy, elemSize / 2, nextSourcesType, true);
+//            } else {
+            target.createParticle(x, y, vx, vy, defaultRadius, nextSourcesType, true);
+//            }
+
         } else {
             System.out.println("Error World.createOneParticle(x, y, vx, vy): square does not exist");
         }
@@ -793,16 +910,31 @@ public class World {
      * specified area, with the correct density.
      */
     private void createParticles() {
+        createParticles(true);
+    }
+
+    /**
+     * Add particles. The particles will either be allowed to move following the
+     * rules of physics, or not. Fixed particles will still interact with any
+     * other particle, moving or not.
+     *
+     * @param moving
+     */
+    private void createParticles(boolean moving) {
 
         try {
             sem.acquire();
 
+            double radius = defaultRadius;
+
             if (this.xClick == this.xRelease && this.yClick == this.yRelease) {
+                System.out.println("World Creating single particle radius " + radius);
                 Square target = this.getSquareFromCoordinates(this.xClick, this.yClick);
                 if (target != null) {
-                    target.createParticle(this.xClick, this.yClick, 0, 0, nextSourcesType);
+                    target.createParticle(this.xClick, this.yClick, 0, 0, radius, nextSourcesType, moving);
                 }
             } else {
+                System.out.println("World Creating multiple particles");
                 double dyClick = this.yMax - this.yClick;
                 int numLigneClic = (int) (dyClick / this.elemSize);
                 if (this.yClick > this.yMax) {
@@ -830,7 +962,8 @@ public class World {
                         Square s = this.getSquare(i, j);
                         if (s != null) {
                             int nbParticles = 1;// (int)(0.1 * this.particleDensity * (int)s.getSurface());
-                            s.createSeveralParticles(nbParticles, nextSourcesType);
+
+                            s.createSeveralParticles(nbParticles, nextSourcesType, moving, radius);
                         }
                     }
                 }
@@ -1021,14 +1154,31 @@ public class World {
         return e;
     }
 
-    public void toggleGravity() {
+    public void toggleUniformGravity() {
         if (this.gravity == 0) {
             this.gravity = this.gravitySave;
-            System.out.println("Terrain: gravity ON");
+            System.out.println("Terrain: gravity field ON");
         } else {
             this.gravity = 0;
-            System.out.println("Terrain: gravity OFF");
+            System.out.println("Terrain: gravity field OFF");
         }
+    }
+
+    public boolean isUniformGravityActive() {
+        return gravity != 0;
+    }
+
+    public void toggleSelfGravity() {
+        selfGravityActive = !selfGravityActive;
+        if (this.selfGravityActive) {
+            System.out.println("Terrain: self gravity ON");
+        } else {
+            System.out.println("Terrain: self gravity OFF");
+        }
+    }
+
+    public boolean isSelfGravityActive() {
+        return selfGravityActive;
     }
 
     /**
@@ -1155,15 +1305,15 @@ public class World {
 
     public void toggleParticleType() {
         switch (this.nextSourcesType) {
-            case "typeA":
-                this.nextSourcesType = "typeB";
-                break;
-            case "typeB":
-                this.nextSourcesType = "typeC";
-                break;
-            case "typeC":
-                this.nextSourcesType = "typeA";
-                break;
+        case "typeA":
+            this.nextSourcesType = "typeB";
+            break;
+        case "typeB":
+            this.nextSourcesType = "typeC";
+            break;
+        case "typeC":
+            this.nextSourcesType = "typeA";
+            break;
         }
         // Update the squares for manual particle creation
         for (ArrayList<Square> list : tab) {
@@ -1180,39 +1330,67 @@ public class World {
     }
 
     /**
-     * compute how much speeds are changed by gravity during the period dt
+     * Compute how much speeds are changed by gravity BETWEEN PARTICLES during
+     * the period dt
      *
      * @param dt
      */
-    private void applyGravity(double dt) {
+    private void applySelfGravity(double dt) {
+//        computeSelfGravityWithSquares(dt);
+        computeSelfGravityExactly(dt);
+    }
 
-        // Compute the mass of all squares.
-        computeAllSquaresMasses();
+    private void computeSelfGravityExactly(double dt) {
+//        System.out.println("self gravity");
 
-        for (int line = 0; line < nbLines; line++) {
-            for (int col = 0; col < nbColumns; col++) {
-                Square s = getSquare(line, col);
-                if (s.mass != 0) {
-                    // Apply gravity between all the particles inside this square
-                    s.applyGravity(dt);
+        // TODO: these lists need to exist and not be recomputed every time
+        ArrayList<Square> allSquares = getAllSquares();
 
-                    // Apply gravity between this square and all the squares to the East on the same line
-                    for (int otherColumn = col + 1; otherColumn < nbColumns; otherColumn++) {
-                        Square otherSquare = getSquare(line, otherColumn);
-                        s.applyGravity(dt, otherSquare);
-                    }
+        ArrayList<Particle> allParticles = new ArrayList<>();
+        for (Square s : allSquares) {
+            allParticles.addAll(s.particleList);
+        }
 
-                    for (int otherLine = line + 1; otherLine < nbLines; otherLine++) {
-                        for (int otherCol = 0; otherCol < nbColumns; otherCol++) {
-                            Square otherSquare = getSquare(otherLine, otherCol);
-                            s.applyGravity(dt, otherSquare);
-                        }
-                    }
-                }
+        for (int index0 = 0; index0 < allParticles.size(); index0++) {
+            Particle particle0 = allParticles.get(index0);
+            for (int index1 = index0 + 1; index1 < allParticles.size(); index1++) {
+                Particle particle1 = allParticles.get(index1);
+                particle0.pullWithGravity(particle1, dt);
             }
         }
     }
 
+//    /**
+//     * Gravity is computed exactly for particles in neighboring squares
+//     * and
+//     * approimately for particles in distant squares
+//     *
+//     * @param dt
+//     */
+//    private void computeSelfGravityWithSquares(double dt) {
+//
+//        // Compute the mass of all squares.
+//        computeAllSquaresMasses();
+//
+//        ArrayList<Square> squareList = getAllSquares();
+//        for (int i = 0; i < squareList.size(); i++) {
+//            Square si = squareList.get(i);
+//            if (si.mass != 0) {
+//                // Special case for the actions inside the i-th square
+//                si.applyGravity(dt);
+//                // TODO FIXME maybe avoid computing that force twice...
+//
+//                // Generic action for all the next squares.
+//                for (int j = i + 1; j < squareList.size(); j++) {
+//                    Square sj = squareList.get(j);
+//                    if (sj.mass != 0) {
+//                        // Compute the gravity pull that square i feels from square j.
+//                        si.applyGravity(dt, sj);
+//                    }
+//                }
+//            }
+//        }
+//    }
     private void computeAllSquaresMasses() {
         for (ArrayList<Square> line : tab) {
             for (Square s : line) {
@@ -1231,6 +1409,56 @@ public class World {
         for (ArrayList<Square> list : tab) {
             for (Square s : list) {
                 s.increaseResources(b);
+            }
+        }
+    }
+
+    private void computeRectangleParticleInteractions() {
+
+        for (Square s : getAllSquares()) {
+            for (Particle p : s.particleList) {
+
+                for (Rectangle r : rectangleList) {
+                    r.actOnParticle(p);
+                }
+            }
+        }
+    }
+
+    public void createTorus(int nbParticules, double radius) {
+
+        double coefSpeed = 0.01;
+
+        // Delete all particles
+        selectEverything();
+        deleteSelection();
+
+        for (int i = 0; i < nbParticules; i++) {
+            double x = radius * Math.cos(2 * Math.PI * i / nbParticules);
+            double y = radius * Math.sin(2 * Math.PI * i / nbParticules);
+            double vx = -y * coefSpeed;
+            double vy = x * coefSpeed;
+            createOneParticle(x, y, vx, vy);
+        }
+    }
+
+    private void computeCollisions() {
+
+        // TODO: these lists need to exist and not be recomputed every time
+        ArrayList<Square> allSquares = getAllSquares();
+
+        ArrayList<Particle> allParticles = new ArrayList<>();
+        for (Square s : allSquares) {
+            allParticles.addAll(s.particleList);
+        }
+//        System.out.println("collisions: " + allParticles.size() + " particles");
+        for (int index0 = 0; index0 < allParticles.size(); index0++) {
+//            System.out.println("    index0 = " + index0);
+            Particle particle0 = allParticles.get(index0);
+            for (int index1 = index0 + 1; index1 < allParticles.size(); index1++) {
+//                System.out.println("        index1 = " + index1);
+                Particle particle1 = allParticles.get(index1);
+                particle0.computeCollision(particle1);
             }
         }
     }

@@ -1,4 +1,3 @@
-
 import java.awt.BorderLayout;
 import java.awt.event.KeyEvent;
 import java.awt.event.KeyListener;
@@ -45,8 +44,8 @@ public class IG {
         this.window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         this.panel = new GraphicPanel(this.world);
 
-        this.initWindowWidth = 1000;
-        this.initWindowHeight = 800;
+        this.initWindowWidth = 1200;
+        this.initWindowHeight = 1040;
 
         this.mouseMotionListener = new MouseMotionListener(this.panel);
         this.mouseClickListener = new MouseClickListener(this.panel);
@@ -75,7 +74,7 @@ public class IG {
         };
         particleCountTimer.schedule(countTask, 0, 1000); // Start immediately, run once every second.
 
-        this.timerPeriod = 10;
+        this.timerPeriod = 2;
         this.worldPeriod = 0.003;//0.0010;
 
         /* Menu. */
@@ -100,11 +99,12 @@ public class IG {
                 window.repaint();
             }
         };
-        int displayPeriod = 30;
+        // Display FPS
+        int framesPerSecond = 25;
+        int displayPeriod = 1000 / framesPerSecond;
         displayTimer.schedule(displayTask, 0, displayPeriod);
 
-
-        this.resetAndStartTimer(timerPeriod);
+        this.resetAndStartTimer();
     }
 
     /**
@@ -112,7 +112,7 @@ public class IG {
      *
      * @param newPeriod the new period of the timer.
      */
-    private void resetAndStartTimer(long newPeriod) {
+    private void resetAndStartTimer() {
         if (this.evolutionTimer != null) {
 
             this.evolutionTimer.cancel();
@@ -127,7 +127,6 @@ public class IG {
      * se réveille.
      */
     private class EvolutionTimerTask extends TimerTask {
-
 
         private World leTerrain;
         private double periode;
@@ -298,114 +297,117 @@ public class IG {
 
             switch (e.getKeyCode()) {
 
-                case KeyEvent.VK_A:
-                    world.selectEverything();
-                    break;
+            case KeyEvent.VK_A:
+                world.selectEverything();
+                break;
 
-                case KeyEvent.VK_B:
-                    world.blockSpeeds();
-                    break;
+            case KeyEvent.VK_B:
+                world.blockSpeeds();
+                break;
+            case KeyEvent.VK_N:
+                world.setSpeeds();
+                break;
 
-                case KeyEvent.VK_S:
+            case KeyEvent.VK_S:
+                this.panneau.setCurrentTool(Tool.PARTICLE_SELECTION);
+                System.out.println("SELECTION_PARTICULES");
+                window.setTitle("SELECTION_PARTICULES");
+                break;
+            case KeyEvent.VK_R:
+                this.panneau.toggleReaction();
+                break;
+            case KeyEvent.VK_C:
+                panneau.setCurrentTool(Tool.SOURCE_SQUARE);
+                break;
+
+            /* Switch gravity on or off. */
+            case KeyEvent.VK_G:
+                world.toggleUniformGravity();
+                break;
+
+            case KeyEvent.VK_D:
+                panneau.setDuplicating(true);
+                world.duplicateSelected();
+                // Waiting for a click to place the duplicated particles.
+                break;
+
+            case KeyEvent.VK_TAB:
+                if (this.panneau.getCurrentTool() == Tool.PARTICLE_SELECTION) {
+                    /* Création de carreaux. */
+                    this.panneau.setCurrentTool(Tool.CREATION_CARREAUX);
+                    System.out.println("CREATION_CARREAUX");
+                    window.setTitle("CREATION_CARREAUX");
+                }
+                if (this.panneau.getCurrentTool() == Tool.SELECTION_CARREAUX) {
+                    /* Sélection de carreaux. */
+                    this.panneau.setCurrentTool(Tool.SELECTION_CARREAUX);
+                    System.out.println("SELECTION_CARREAUX");
+                    window.setTitle("SELECTION_CARREAUX");
+                }
+                if (this.panneau.getCurrentTool() == Tool.SELECTION_CARREAUX) {
+                    /*
+                         * Création de rectangle (qui interagissent avec les
+                         * particules).
+                     */ // TODO
+                    this.panneau.setCurrentTool(Tool.RECTANGLE);
+                    System.out.println("RECTANGLE");
+                    window.setTitle("RECTANGLE");
+                } else if (this.panneau.getCurrentTool() == Tool.RECTANGLE) {
+                    /* Création de particules. */
+                    this.panneau.setCurrentTool(Tool.PARTICLE_CREATION);
+                    System.out.println("CREATION_PARTICULE");
+                    window.setTitle("CREATION_PARTICULE");
+                } else if (this.panneau.getCurrentTool() == Tool.PARTICLE_CREATION) {
+                    /* Sélection de particules. */
                     this.panneau.setCurrentTool(Tool.PARTICLE_SELECTION);
                     System.out.println("SELECTION_PARTICULES");
                     window.setTitle("SELECTION_PARTICULES");
-                    break;
-                case KeyEvent.VK_R:
-                    this.panneau.toggleReaction();
-                    break;
-                case KeyEvent.VK_C:
-                    panneau.setCurrentTool(Tool.SOURCE_SQUARE);
-                    break;
-
-                /* Switch gravity on or off. */
-                case KeyEvent.VK_G:
-                    world.toggleGravity();
-                    break;
-
-                case KeyEvent.VK_D:
-                    panneau.setDuplicating(true);
-                    world.duplicateSelected();
-                    // Waiting for a click to place the duplicated particles.
-                    break;
-
-                case KeyEvent.VK_TAB:
-                    if (this.panneau.getCurrentTool() == Tool.PARTICLE_SELECTION) {
-                        /* Création de carreaux. */
-                        this.panneau.setCurrentTool(Tool.CREATION_CARREAUX);
-                        System.out.println("CREATION_CARREAUX");
-                        window.setTitle("CREATION_CARREAUX");
-                    }
-                    if (this.panneau.getCurrentTool() == Tool.SELECTION_CARREAUX) {
-                        /* Sélection de carreaux. */
-                        this.panneau.setCurrentTool(Tool.SELECTION_CARREAUX);
-                        System.out.println("SELECTION_CARREAUX");
-                        window.setTitle("SELECTION_CARREAUX");
-                    }
-                    if (this.panneau.getCurrentTool() == Tool.SELECTION_CARREAUX) {
-                        /*
-                         * Création de rectangle (qui interagissent avec les
-                         * particules).
-                         */ // TODO
-                        this.panneau.setCurrentTool(Tool.RECTANGLE);
-                        System.out.println("RECTANGLE");
-                        window.setTitle("RECTANGLE");
-                    } else if (this.panneau.getCurrentTool() == Tool.RECTANGLE) {
-                        /* Création de particules. */
-                        this.panneau.setCurrentTool(Tool.PARTICLE_CREATION);
-                        System.out.println("CREATION_PARTICULE");
-                        window.setTitle("CREATION_PARTICULE");
-                    } else if (this.panneau.getCurrentTool() == Tool.PARTICLE_CREATION) {
-                        /* Sélection de particules. */
-                        this.panneau.setCurrentTool(Tool.PARTICLE_SELECTION);
-                        System.out.println("SELECTION_PARTICULES");
-                        window.setTitle("SELECTION_PARTICULES");
-                    }
-                    break;
-                case KeyEvent.VK_CONTROL:
-                    world.increaseNbCtrlPressed();
-                    break;
-                case KeyEvent.VK_DELETE:
-                    world.deleteSelection();
-                    this.panneau.repaint();
-                    break;
-                case KeyEvent.VK_ENTER:
-                    /* Effectuer un pas d'exécution. */
-                    world.evoluerManuel(worldPeriod);
-                    break;
-                case KeyEvent.VK_P:
+                }
+                break;
+            case KeyEvent.VK_CONTROL:
+                world.increaseNbCtrlPressed();
+                break;
+            case KeyEvent.VK_DELETE:
+                world.deleteSelection();
+                this.panneau.repaint();
+                break;
+            case KeyEvent.VK_ENTER:
+                /* Effectuer un pas d'exécution. */
+                world.evoluerManuel(worldPeriod);
+                break;
+            case KeyEvent.VK_P:
+            /* Play/pause. */
+            case KeyEvent.VK_SPACE:
                 /* Play/pause. */
-                case KeyEvent.VK_SPACE:
-                    /* Play/pause. */
-                    System.out.println("Play/Pause");
-                    world.switchPlayPause();
-                    break;
-                case KeyEvent.VK_Z:
-                // On ne break pas, la touche Z sert à faire le zoom
-                // automatique.
-                case KeyEvent.VK_NUMPAD0:
-                    this.panneau.zoomAuto();
-                    break;
-                case KeyEvent.VK_ADD:
-                    timerPeriod += 10;
-                    System.out.println("timer period: " + timerPeriod + " ms;");
-                    resetAndStartTimer(timerPeriod);
-                    break;
-                case KeyEvent.VK_SUBTRACT:
-                    System.out.println("prev period: " + timerPeriod);
-                    timerPeriod = Math.max(timerPeriod - 10, 10);
-                    System.out.println("timer period: " + timerPeriod + " ms;");
-                    resetAndStartTimer(timerPeriod);
-                    break;
-                case KeyEvent.VK_LEFT:
-                    world.rotateSelectedRectangles(0.1);
+                System.out.println("Play/Pause");
+                world.switchPlayPause();
+                break;
+            case KeyEvent.VK_Z:
+            // On ne break pas, la touche Z sert à faire le zoom
+            // automatique.
+            case KeyEvent.VK_NUMPAD0:
+                this.panneau.zoomAuto();
+                break;
+            case KeyEvent.VK_ADD:
+                timerPeriod += 10;
+                System.out.println("timer period: " + timerPeriod + " ms;");
+                resetAndStartTimer();
+                break;
+            case KeyEvent.VK_SUBTRACT:
+                System.out.println("prev period: " + timerPeriod);
+                timerPeriod = Math.max(timerPeriod - 10, 10);
+                System.out.println("timer period: " + timerPeriod + " ms;");
+                resetAndStartTimer();
+                break;
+            case KeyEvent.VK_LEFT:
+                world.rotateSelectedRectangles(0.1);
 
-                    break;
-                case KeyEvent.VK_RIGHT:
-                    world.rotateSelectedRectangles(-0.1);
-                    break;
-                default:
-                /* Pas de changement. */
+                break;
+            case KeyEvent.VK_RIGHT:
+                world.rotateSelectedRectangles(-0.1);
+                break;
+            default:
+            /* Pas de changement. */
 
             }
         }
@@ -413,18 +415,17 @@ public class IG {
         @Override
         public void keyReleased(KeyEvent e) {
             switch (e.getKeyCode()) {
-                case KeyEvent.VK_CONTROL:
-                    world.decreaseNbCtrlPressed();
-                    break;
-                default:
-                /* Pas de changement. */
+            case KeyEvent.VK_CONTROL:
+                world.decreaseNbCtrlPressed();
+                break;
+            default:
+            /* Pas de changement. */
 
             }
         }
 
         @Override
         public void keyTyped(KeyEvent e) {
-
 
         }
     }

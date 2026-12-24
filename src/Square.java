@@ -1,4 +1,3 @@
-
 import colorramp.ColorRamp;
 import java.awt.Color;
 import java.awt.Graphics;
@@ -23,6 +22,9 @@ import java.util.Random;
  */
 public class Square {
 
+    private int id;
+    private static int NB_SQUARES_CREATED = 0;
+
     /* Coordonnées du centre du carreau, taille d'un côté. */
     protected double xCenter, yCenter, size;
     private int numLigne, numColonne;
@@ -39,12 +41,12 @@ public class Square {
 
     private ColorRamp ramp;
 
-    /*
-     * Les particules qui sont sorties du carreau (dont les coordonnées
-     * dépassent les limites) et qui doivent être placées sous le contrôle
-     * de l'un des voisins.
-     */
-    private ArrayList<Particle> listeTransfert;
+//    /*
+//     * Les particules qui sont sorties du carreau (dont les coordonnées
+//     * dépassent les limites) et qui doivent être placées sous le contrôle
+//     * de l'un des voisins.
+//     */
+//    private ArrayList<Particle> listeTransfert;
 
     /*
      * Collisions entre particules: on traite chaque particule d'une part avec
@@ -57,10 +59,9 @@ public class Square {
      * Un carreau doit connaître la liste de ses voisins, notamment pour les
      * collisions si le carreau est un mur.
      */
-    private Square northNeighbor, southNeighbor, eastNeighbor, westNeighbor;
-
+//    private Square northNeighbor, southNeighbor, eastNeighbor, westNeighbor;
     private Color color;
-    private static Color defaultColor = Color.gray;
+    private static Color defaultColor = Color.white; //Color.gray;
 
     private double speedDamping = 1.0;
 
@@ -86,16 +87,19 @@ public class Square {
     private boolean mustReact;
 
     public Square(double x, double y, double taille, int numLigne, int numColonne) {
+        this.id = NB_SQUARES_CREATED;
+        NB_SQUARES_CREATED++;
         this.xCenter = x;
         this.yCenter = y;
         this.size = taille;
         this.numLigne = numLigne;
         this.numColonne = numColonne;
         this.particleList = new ArrayList<>();
-        this.listeTransfert = new ArrayList<>();
+//        this.listeTransfert = new ArrayList<>();
         this.listeDependances = new ArrayList<>();
         this.foodList = new ArrayList<>();
-        this.color = defaultColor;
+        Color colorTab[] = {defaultColor, Color.black, Color.red, Color.blue, Color.green, Color.yellow};
+        this.color = colorTab[id % 6];
         this.isSource = false;
         this.sourceType = "none";
         this.isHole = false;
@@ -106,9 +110,10 @@ public class Square {
         mass = 0;
         ramp = new ColorRamp();
         ramp.addValue(0, Color.white);
-        ramp.addValue(0.1, Color.blue);
-        ramp.addValue(0.3, Color.red);
-        ramp.addValue(1, Color.black);
+        ramp.addValue(2, Color.gray.brighter());
+        ramp.addValue(5, Color.gray);
+        ramp.addValue(10, Color.blue);
+        ramp.addValue(20, Color.red);
     }
 
     public Square(double x, double y, double taille, double elasticity, int numLigne, int numColonne) {
@@ -137,45 +142,42 @@ public class Square {
      */
     public void setDependancy(Square v) {
         if (v != null) {
-            if (v.getNumLine() != this.numLigne || v.getNumColumn() != this.numColonne) {
-                this.listeDependances.add(v);
-            }
+            this.listeDependances.add(v);
         }
     }
-
-    public void setNeighbor(Square v) {
-        if (v != null) {
-            /*
-             * Il faut savoir dans quelle direction est le nouveau voisin (N, S,
-             * E ou O).
-             */
-            if (v.numLigne == this.numLigne && v.numColonne == this.numColonne - 1) {
-                // System.out.println("reglage voisin ouest.");
-                this.westNeighbor = v;
-            } else if (v.numLigne == this.numLigne && v.numColonne == this.numColonne + 1) {
-                // System.out.println("reglage voisin est.");
-                this.eastNeighbor = v;
-            } else if (v.numLigne == this.numLigne - 1 && v.numColonne == this.numColonne) {
-                // System.out.println("reglage voisin nord.");
-                this.northNeighbor = v;
-            } else if (v.numLigne == this.numLigne + 1 && v.numColonne == this.numColonne) {
-                // System.out.println("reglage voisin sud.");
-                this.southNeighbor = v;
-            }
-        }
-    }
-
-    /* Vérif. */
-    public int getNbDependances() {
-        return this.listeDependances.size();
-    }
-
-    public void afficherDependances() {
-        System.out.println(this.toString2());
-        for (int i = 0; i < this.listeDependances.size(); i++) {
-            System.out.println("          " + this.listeDependances.get(i).toString2());
-        }
-    }
+//    public void setNeighbor(Square v) {
+//        if (v != null) {
+//            /*
+//             * Il faut savoir dans quelle direction est le nouveau voisin (N, S,
+//             * E ou O).
+//             */
+//            if (v.numLigne == this.numLigne && v.numColonne == this.numColonne - 1) {
+//                // System.out.println("reglage voisin ouest.");
+//                this.westNeighbor = v;
+//            } else if (v.numLigne == this.numLigne && v.numColonne == this.numColonne + 1) {
+//                // System.out.println("reglage voisin est.");
+//                this.eastNeighbor = v;
+//            } else if (v.numLigne == this.numLigne - 1 && v.numColonne == this.numColonne) {
+//                // System.out.println("reglage voisin nord.");
+//                this.northNeighbor = v;
+//            } else if (v.numLigne == this.numLigne + 1 && v.numColonne == this.numColonne) {
+//                // System.out.println("reglage voisin sud.");
+//                this.southNeighbor = v;
+//            }
+//        }
+//    }
+//
+//    /* Vérif. */
+//    public int getNbDependances() {
+//        return this.listeDependances.size();
+//    }
+//
+//    public void afficherDependances() {
+//        System.out.println(this.toString2());
+//        for (int i = 0; i < this.listeDependances.size(); i++) {
+//            System.out.println("          " + this.listeDependances.get(i).toString2());
+//        }
+//    }
 
     public int getNbParticules() {
         if (this.particleList == null) {
@@ -231,7 +233,7 @@ public class Square {
      * particules. Les vitesses moyennes sont calculées sur les N étapes
      * précédentes.
      */
-    public void displayBackground(Graphics g, double x0, double y0, double zoom, int hauteurPanneau, String vitessesInstantanees) {
+    public void paintBackground(Graphics g, double x0, double y0, double zoom, int hauteurPanneau, String vitessesInstantanees) {
         /*
          * On convertit les coordonnées et la taille du carreau pour les avoir
          * dans le repère lié au panneau.
@@ -240,10 +242,16 @@ public class Square {
         int yApp = (int) (hauteurPanneau - (this.yCenter * zoom + y0));
         int tailleApp = (int) (this.size * zoom);
 
-        g.setColor(Color.gray.brighter());
-        g.drawRect(xApp - tailleApp / 2, yApp - tailleApp / 2, tailleApp, tailleApp);
+//        if (this.particleList.size() > 0) {
+//            g.setColor(Color.red.brighter());
+//        } else {
+//            g.setColor(defaultColor.brighter());
+//        }
+        g.setColor(defaultColor);
 //        g.setColor(ramp.getValue(this.mass));
-//        g.fillRect(xApp - tailleApp / 2, yApp - tailleApp / 2, tailleApp + 1, tailleApp + 1);
+        g.fillRect(xApp - tailleApp / 2, yApp - tailleApp / 2, tailleApp, tailleApp);
+        g.setColor(Color.black);
+        g.drawRect(xApp - tailleApp / 2, yApp - tailleApp / 2, tailleApp, tailleApp);
 
         /*
          * Si c'est une source, on affiche un fond rouge. Si c'est un puits, on
@@ -264,10 +272,10 @@ public class Square {
     /**
      * Display the particles, and optionally the speeds and forces.
      */
-    public void displayParticles(Graphics g, double x0, double y0, double zoom, int hauteurPanneau, String vitessesInstantanees) {
+    public void paintParticles(Graphics g, double x0, double y0, double zoom, int hauteurPanneau, String vitessesInstantanees) {
 
         for (Particle p : this.particleList) {
-            p.display(g, x0, y0, zoom, hauteurPanneau);
+            p.paint(g, x0, y0, zoom, hauteurPanneau);
         }
         for (Food f : foodList) {
             f.display(g, x0, y0, zoom, hauteurPanneau);
@@ -301,23 +309,32 @@ public class Square {
      * être certain que la particule appartienne effectivement au carreau, mais
      * ce n'est pas rigoureusement obligatoire.
      */
-    public void createParticle(double x, double y, double vx, double vy) {
-        createParticle(x, y, vx, vy, this.sourceType);
+    public void createParticle(double x, double y, double vx, double vy, boolean moving) {
+        createParticle(x, y, vx, vy, this.sourceType, moving);
     }
 
-    public void createParticle(double x, double y, double vx, double vy, String particleType) {
-        Particle p = new Particle(x, y, this.particleRadius, this.numLigne, this.numColonne, particleType);
+    public void createParticle(double x, double y, double vx, double vy, String particleType, boolean moving) {
+        createParticle(x, y, vx, vy, particleRadius, particleType, moving);
+    }
+
+    public void createParticle(double x, double y, double vx, double vy, double radius, String particleType, boolean moving) {
+        System.out.println("create particle, radius = " + radius);
+        Particle p = new Particle(x, y, radius, this.numLigne, this.numColonne, particleType);
         p.setVx(vx);
         p.setVy(vy);
         this.particleList.add(p);
         this.mass += p.getMass();
+        p.setMovementAllowed(moving);
+        if (!moving) {
+            p.setVx(1);
+        }
     }
 
     public void createParticle(double x, double y) {
-        createParticle(x, y, 0, 0);
+        createParticle(x, y, 0, 0, true);
     }
 
-    public void createSeveralParticles(int nb, String particleType) {
+    public void createSeveralParticles(int nb, String particleType, boolean moving, double radius) {
         double x, y;
         /*
          * Les coordonnées des particules seront choisies au
@@ -328,9 +345,9 @@ public class Square {
             x = this.xCenter + (gen.nextDouble() - 0.5) * this.size;
             y = this.yCenter + (gen.nextDouble() - 0.5) * this.size;
             if (particleType.equals("")) {
-                this.createParticle(x, y, 0, 0, this.sourceType);
+                this.createParticle(x, y, 0, 0, radius, this.sourceType, moving);
             } else {
-                this.createParticle(x, y, 0, 0, particleType);
+                this.createParticle(x, y, 0, 0, radius, particleType, moving);
             }
         }
     }
@@ -398,48 +415,36 @@ public class Square {
          */
         for (Particle p : this.particleList) {
             p.resetDensityAndForces();
-            p.setNbNeighbors(0);
+//            p.setNbNeighbors(0);
         }
     }
 
+    /**
+     * Compute the density of each particle contained in this square, using the
+     * neighbor squares.
+     *
+     */
     public void computeDensities() {
 
-        /*
-         * Pour chaque particule du carreau, on traite toutes celles de toutes les
-         * d�pendances.
-         */
-        for (Particle p0 : this.particleList) {
-            for (Square voisin : this.listeDependances) {
-                for (Particle p1 : voisin.particleList) {
-
-                    /* On incrémente les densités de p0 et de p1. */
-                    p0.increaseDensity(p1);
-                    p1.increaseDensity(p0);
+        for (Particle pi : this.particleList) {
+            for (Square s : this.listeDependances) {
+                for (Particle pj : s.particleList) {
+                    pi.increaseDensity(pj);
                 }
-            }
-        }
-
-        /*
-         * Pour chaque particule du carreau, on traite toutes celles situées
-         * plus loin dans la liste de ce même carreau. NB: la densité d'une
-         * particule est calculée notamment avec la particule elle-même.
-         */
-        for (int i = 0; i < this.particleList.size(); i++) {
-            Particle p0 = this.particleList.get(i);
-            p0.increaseDensity(p0);
-            for (int j = i + 1; j < this.particleList.size(); j++) {
-                Particle p1 = this.particleList.get(j);
-                /* On incrémente les densités de p0 et de p1. */
-                p0.increaseDensity(p1);
-                p1.increaseDensity(p0);
             }
         }
     }
 
     public void computePressure() {
-        for (int i = 0; i < this.particleList.size(); i++) {
-            Particle p0 = this.particleList.get(i);
-            p0.computePressure();
+        for (Particle p : particleList) {
+            p.computePressure();
+        }
+    }
+
+    public void computeVolumes() {
+        for (Particle pi : particleList) {
+//            System.out.println("Particle " + pi.id + ": mass is " + pi.getMass() + ", density is " + pi.getDensity());
+            pi.setVolume(pi.getMass() / pi.getDensity());
         }
     }
 
@@ -447,65 +452,59 @@ public class Square {
      * Compute all forces applied on all the particles that are contained in
      * this square.
      */
-    public void computeForces() {
+    public void computePressureForce() {
         // The particles of this square are matched against those of all 4 dependencies. */
-        for (Particle p0 : this.particleList) {
+//        if (particleList.size() > 0) {
+//            System.out.println("Square " + this
+//                    + " contains " + particleList.size() + " particles.");
+//        }
+        for (Particle pi : this.particleList) {
             // Particles of the neighboring squares.
-            for (Square voisin : this.listeDependances) {
-                for (Particle p1 : voisin.particleList) {
-                    p0.receiveForces(p1);
-                    p1.receiveForces(p0);
-                    if (this.mustReact) {
-                        p0.react(p1);
-                        p1.react(p0);
-                    }
+            for (Square s : this.listeDependances) {
+//                System.out.println("Dependency: " + s);
+                for (Particle pj : s.particleList) {
+                    pi.computePressureForce(pj);
+                }
+            }
+//            System.out.println("Total " + listeDependances.size() + " dependencies.");
+        }
+    }
+
+    public void computeGravityForce(double dt, double gravity) {
+        for (int i = 0; i < this.particleList.size(); i++) {
+            this.particleList.get(i).computeGravityForce(dt, gravity);
+        }
+
+    }
+
+    public void computeViscosityForce(double dt) {
+//        System.out.println("Begin viscosity");
+        for (Particle pi : particleList) {
+
+            for (Square s : this.listeDependances) {
+                for (Particle pj : s.particleList) {
+                    pi.computeViscosityForce(pj, dt);
                 }
             }
         }
-        // Other particles of the same square.
-        for (int i = 0; i < this.particleList.size(); i++) {
-            Particle p0 = this.particleList.get(i);
-            for (int j = i + 1; j < this.particleList.size(); j++) {
-                Particle p1 = this.particleList.get(j);
-                p0.receiveForces(p1);
-                p1.receiveForces(p0);
-                if (this.mustReact) {
-                    p0.react(p1);
-                    p1.react(p0);
-                }
-            }
-        }
+//        System.out.println("End viscosity");
     }
 
-    public void applyFriction() {
-        for (Particle p : this.particleList) {
-            p.dampenSpeed(speedDamping);
-        }
-    }
-
-    public void computeSpeed(double dt, double gravity) {
-        for (int i = 0; i < this.particleList.size(); i++) {
-            this.particleList.get(i).computeSpeed(dt, gravity);
-        }
-
-    }
-
-    public void processRectangles(ArrayList<Rectangle> list) {
-        for (int iRect = 0; iRect < list.size(); iRect++) {
-            Rectangle r = list.get(iRect);
-            for (int iP = 0; iP < this.particleList.size(); iP++) {
-                Particle p = this.particleList.get(iP);
-
-                r.actOnParticle(p);
-            }
-        }
-    }
-
+//    public void processRectangles(ArrayList<Rectangle> list) {
+//        for (int iRect = 0; iRect < list.size(); iRect++) {
+//            Rectangle r = list.get(iRect);
+//            for (int iP = 0; iP < this.particleList.size(); iP++) {
+//                Particle p = this.particleList.get(iP);
+//
+//                r.actOnParticle(p);
+//            }
+//        }
+//    }
     public void processSourcesAndHoles() {
 
         if (this.isSource) {
             this.count = this.count + this.debit;
-            this.createSeveralParticles((int) (this.count), "");
+            this.createSeveralParticles((int) (this.count), "", true, 1.0);
             this.count = this.count - Math.floor(this.count);
         }
         if (this.isHole) {
@@ -541,17 +540,17 @@ public class Square {
         if (this.isSource) {
 
             switch (newType) {
-                case "typeA":
-                    this.color = Color.red;
-                    break;
-                case "typeB":
-                    this.color = Color.green;
-                    break;
-                case "typeC":
-                    this.color = Color.blue;
-                    break;
-                default:
-                    this.color = Color.gray;
+            case "typeA":
+                this.color = Color.red;
+                break;
+            case "typeB":
+                this.color = Color.green;
+                break;
+            case "typeC":
+                this.color = Color.blue;
+                break;
+            default:
+                this.color = Color.gray;
             }
         }
     }
@@ -608,9 +607,8 @@ public class Square {
      * When a particle moves too far away, the square sends it to the neighbor
      * square.
      */
-    public void moveContent(double dt, ArrayList<Particle> list) {
-        for (int i = this.particleList.size() - 1; i >= 0; i--) {
-            Particle p = this.particleList.get(i);
+    public void moveParticles(double dt, ArrayList<Particle> transferList) {
+        for (Particle p : particleList) {
             p.move(dt);
             if (p.isMovementAllowed()) {
                 boolean transferNecessary = false;
@@ -631,10 +629,17 @@ public class Square {
                     transferNecessary = true;
                 }
 
+                // Flag this particle for transfer to another square
                 if (transferNecessary) {
-                    list.add(this.particleList.remove(i));
+                    transferList.add(p);
                 }
             }
+        }
+
+        // Actually remove the particle from this square
+        for (Particle p : transferList) {
+            this.particleList.remove(p);
+            this.mass = this.mass - p.getMass();
         }
     }
 
@@ -643,6 +648,7 @@ public class Square {
      */
     public void empty() {
         this.particleList = new ArrayList<>(0);
+        this.mass = 0;
     }
 
     /**
@@ -743,17 +749,30 @@ public class Square {
     }
 
     /**
-     * Artificial terminal velocity for all particles in this square.
+     * Sets to a non-zero value the speed of all selected particles.
      */
-    public void influenceMeanSpeed(double terminalVx, double terminalVy) {
-        // Every step brings the particle's speed 10% closer to the limit.
-        double factor = 0.1;
+    public void setSpeeds() {
+
+        Vecteur newSpeed = new Vecteur(1.0, 0.0);
+
         for (Particle p : this.particleList) {
-            p.setVx((1 - factor) * p.getVx() + factor * terminalVx);
-            p.setVy((1 - factor) * p.getVy() + factor * terminalVy);
+            if (p.isSelected()) {
+                p.setSpeed(newSpeed);
+            }
         }
     }
 
+//    /**
+//     * Artificial terminal velocity for all particles in this square.
+//     */
+//    public void influenceMeanSpeed(double terminalVx, double terminalVy) {
+//        // Every step brings the particle's speed 10% closer to the limit.
+//        double factor = 0.1;
+//        for (Particle p : this.particleList) {
+//            p.setVx((1 - factor) * p.getVx() + factor * terminalVx);
+//            p.setVy((1 - factor) * p.getVy() + factor * terminalVy);
+//        }
+//    }
     public void setMustReact(boolean newMustReact) {
         mustReact = newMustReact;
     }
@@ -765,35 +784,40 @@ public class Square {
         }
     }
 
-    /**
-     * Apply to all particles of this square the force of gravity coming from
-     * other paticles in the given square.
-     *
-     */
-    public void applyGravity(double dt, Square other) {
-        for (Particle p : particleList) {
-            for (Particle otherP : other.particleList) {
-                p.pullWithGravity(otherP, dt);
-            }
-        }
-    }
-
-    /**
-     * Apply to all particles of this square the force of gravity coming from
-     * all other particles of the same square.
-     *
-     */
-    public void applyGravity(double dt) {
-        for (int i = 0; i < particleList.size(); i++) {
-            for (int j = i + 1; j < particleList.size(); j++) {
-                // Change the speed of both particles i and j.
-                Particle pi = particleList.get(i);
-                Particle pj = particleList.get(j);
-                pi.pullWithGravity(pj, dt);
-            }
-        }
-    }
-
+//    /**
+//     * Apply to all the particles of both squares the force of gravity. Speeds
+//     * are changed in both squares.
+//     *
+//     * @param other must be a different square.
+//     */
+//    public void applyGravity(double dt, Square other) {
+//        if (this.equals(other)) {
+//            System.out.println("Warning, applyGravity(dt, other), other equals this.");
+//        } else {
+//            for (Particle p : particleList) {
+//                for (Particle otherP : other.particleList) {
+//                    p.pullWithGravity(otherP, dt);
+//                    otherP.pullWithGravity(p, dt);
+//                }
+//            }
+//        }
+//    }
+//    /**
+//     * Apply to all particles of this square the force of gravity coming from
+//     * all other particles of the same square.
+//     *
+//     */
+//    public void applyGravity(double dt) {
+//        for (int i = 0; i < particleList.size(); i++) {
+//            for (int j = i + 1; j < particleList.size(); j++) {
+//                // Change the speed of both particles i and j.
+//                Particle pi = particleList.get(i);
+//                Particle pj = particleList.get(j);
+//                pi.pullWithGravity(pj, dt);
+//                pj.pullWithGravity(pi, dt);
+//            }
+//        }
+//    }
     /**
      * Increase or decrease the amount of resources available on the terrain for
      * the particles to feed.
@@ -811,8 +835,12 @@ public class Square {
             } else {
                 // Delete food
                 if (foodList.size() > 0) {
-                    int index = new Random().nextInt();
-                    foodList.remove(index);
+                    int index = new Random().nextInt() % foodList.size();
+                    try {
+                        foodList.remove(index);
+                    } catch (IndexOutOfBoundsException e) {
+                        // Do nothing
+                    }
                 }
             }
         }
@@ -839,4 +867,60 @@ public class Square {
         return max;
     }
 
+    /**
+     * Change the speed of each particle depending on the force applied to it.
+     *
+     */
+    public void updateParticleSpeeds(double dt) {
+        for (Particle p : particleList) {
+//            System.out.println("square " + this.toString2() + ", particle " + p + " update particle speed");
+            p.updateSpeed(dt);
+        }
+    }
+
+    /**
+     * Compute the new speed of each particle in the square.
+     * Each particle will adapt its own speed as a function of the other
+     * particles nearby.
+     */
+    protected void computeBoidSpeeds() {
+        for (Particle p : particleList) {
+//            p.setSpeed(new Vecteur(0, 0));
+            p.resetDensityAndForces();
+
+            // Influence of particles in neighbor squares
+            for (Square neighbor : listeDependances) {
+                for (Particle other : neighbor.particleList) {
+                    p.computeBoidInfluence(other);
+                }
+            }
+        }
+    }
+
+    void computeCustomForce() {
+        for (Particle pi : this.particleList) {
+            // Particles of the neighboring squares.
+            for (Square s : this.listeDependances) {
+                for (Particle pj : s.particleList) {
+                    pi.computeCustomForce(pj);
+                }
+            }
+        }
+    }
+
+    public void computeCollisions() {
+        for (Particle pi : particleList) {
+//        for(int i0=0;i0<this.particleList.size();i0++){
+//            Particle pi=particleList.get(i0);
+//            // Particles in the same square
+//            for(int i1=i0+1)
+
+//            Particles of the neighboring squares.
+            for (Square s : this.listeDependances) {
+                for (Particle pj : s.particleList) {
+                    pi.computeCollision(pj);
+                }
+            }
+        }
+    }
 }

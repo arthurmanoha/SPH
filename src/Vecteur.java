@@ -77,6 +77,11 @@ public class Vecteur {
         this.y += dy;
     }
 
+    public void increment(Vecteur other) {
+        this.x += other.x;
+        this.y += other.y;
+    }
+
     /*
 	 * Différence.
 	 * Renvoie un nouveau vecteur, résultat de l'opération this - v;

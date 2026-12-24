@@ -1,4 +1,4 @@
-
+import colorramp.ColorRamp;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics;
@@ -9,30 +9,29 @@ import java.util.Random;
 public class Particle {
 
     private static int NB_PARTICLES_CREATED = 0;
-    private int id;
-
-    // Either rigid bodies or SPH.
-    public static boolean rigidCollision = false;
+    protected int id;
 
     public static double defaultRadius = 0.5;
 
     private Vecteur position;
     private boolean movementAllowed; // True for most particles, false for particles that make a rectangle.
     private Vecteur speed, vAvg; // Current and average speed
-    private ArrayList<Vecteur> speedList; // Last known speeds
-    private ArrayList<Vecteur> positionList; // Last known positions
+//    private ArrayList<Vecteur> speedList; // Last known speeds
+//    private ArrayList<Vecteur> positionList; // Last known positions
     private int nbPrevPos;
     private boolean selected;
     private double radius, radiusMin, radiusMax;
     private double dRadius;
-    private double viscosity = 0.1;
+    private double viscosity = -5;
     private double mass, density, pressure;
+    private double volume;
     private double pressureCst, refDensity; // Pressure is computed as pressureCst * (density - refDensity);
     private Vecteur force; // The force applied on this particle by others
     private int numLine, numColumn; // Position in the grid. //TODO: this info may have to exist only in the terrain.
     private int red, green, blue, alpha; // Values used to compute the color
     private Color color;
-    private ArrayList<PointCouleur> coloredPointList;
+//    private ArrayList<PointCouleur> coloredPointList;
+    private ColorRamp ramp;
 
     private static int nbParticlesCreated = 0;
     private int serialNumber;
@@ -50,10 +49,20 @@ public class Particle {
     private String type;
     private static ReactionController reacCtrl = new ReactionController();
 
+    // Boids
+    private double repulsionRadius = 0.1;
+    private double orientationRadius = 0.3;
+    private double attractionRadius = 0.5;
+    private Color repulsionColor = new Color(100, 0, 0);
+    private Color orientationColor = new Color(255, 0, 0);
+    private Color attractionColor = new Color(255, 100, 100);
+
     public Particle(double xParam, double yParam, double rayonParam, int numLigneParam, int numColonneParam, String newType) {
 
         this.id = NB_PARTICLES_CREATED;
+        System.out.println("Particle ID: " + id);
         NB_PARTICLES_CREATED++;
+        System.out.println("p coords: " + xParam + ", " + yParam + "; radius: " + rayonParam);
 
         this.position = new Vecteur(xParam, yParam);
         this.speed = new Vecteur();
@@ -61,29 +70,32 @@ public class Particle {
         this.force = new Vecteur();
 
         setType(newType);
-        this.setColorScale();
+//        this.setColorScale();
 
+        this.radius = rayonParam;
         this.dRadius = 1.1;
         this.radiusMax = 1 * radius;
         this.radiusMin = 1 * radius;
         this.numLine = numLigneParam;
         this.numColumn = numColonneParam;
-        this.pressureCst = 10000;
-        this.refDensity = 1.0;
+        this.pressureCst = 1;
+        this.refDensity = 0.4;
+        this.volume = 0;
+        this.mass = 1.333;
         this.serialNumber = Particle.nbParticlesCreated;
         Particle.nbParticlesCreated++;
-        this.speedList = new ArrayList<>();
-        this.nMoy = 10;
-        for (int i = 0; i < nMoy; i++) {
-            this.speedList.add(new Vecteur());
-        }
-        this.positionList = new ArrayList<>();
-        this.nbPrevPos = 0;
-        for (int i = 0; i < nbPrevPos; i++) {
-            this.positionList.add(new Vecteur(this.position));
-        }
+//        this.speedList = new ArrayList<>();
+//        this.nMoy = 10;
+//        for (int i = 0; i < nMoy; i++) {
+//            this.speedList.add(new Vecteur());
+//        }
+//        this.positionList = new ArrayList<>();
+//        this.nbPrevPos = 0;
+//        for (int i = 0; i < nbPrevPos; i++) {
+//            this.positionList.add(new Vecteur(this.position));
+//        }
         this.selected = false;
-        this.setColorScale();
+//        this.setColorScale();
         this.requestedNeighbors = 2;
 
         this.isCollidingWithRectangle = false;
@@ -91,21 +103,28 @@ public class Particle {
 
         this.neighborList = new ArrayList<>();
 
+        ramp = new ColorRamp();
+        ramp.addValue(0, Color.black);
+        ramp.addValue(1, Color.red);
+        ramp.addValue(2, Color.blue);
+        ramp.addValue(3, Color.green);
+        ramp.addValue(4, Color.yellow);
     }
 
     public Particle(double xParam, double yParam, double rayonParam, int numLigneParam, int numColonneParam) {
         this(xParam, yParam, rayonParam, numLigneParam, numColonneParam, "typeA");
     }
 
-    public Particle(double xParam, double yParam, double rayonParam, double densiteParam, int numLigneParam, int numColonneParam) {
-        this(xParam, yParam, rayonParam, numLigneParam, numColonneParam);
-        // The mass is set so that the density is correct.
-        this.mass = this.radius * this.radius * densiteParam;
-    }
-
+//    public Particle(double xParam, double yParam, double rayonParam, double densiteParam, int numLigneParam, int numColonneParam) {
+//        this(xParam, yParam, rayonParam, numLigneParam, numColonneParam);
+//        // The mass is set so that the density is correct.
+//        this.mass = this.radius * this.radius * densiteParam;
+//    }
     public Particle clone() {
-        return new Particle(this.position.getX(), this.position.getY(), this.radius,
-                this.density, this.numLine, this.numColumn);
+//        return new Particle(this.position.getX(), this.position.getY(), this.radius,
+//                this.density, this.numLine, this.numColumn);
+        Particle clone = new Particle(this.getX(), this.getY(), this.radius, numLine, numColumn);
+        return clone;
     }
 
     public void setColor(Color c) {
@@ -231,10 +250,6 @@ public class Particle {
         double distance = this.getDistance(p);
         double k = Kernel.w(distance, this.radius);
         this.density = this.density + p.mass * k;
-//        System.out.println("p.mass: " + p.mass);
-        if (distance < this.radius + p.radius) {
-            this.addNeighbor(p);
-        }
     }
 
     public double getDensity() {
@@ -245,7 +260,10 @@ public class Particle {
      * Compute the pressure.
      */
     public void computePressure() {
-        this.pressure = this.pressureCst * (this.density - this.refDensity);
+        this.pressure = this.density - refDensity;
+//        this.pressure = this.pressureCst * (Math.pow(this.density / this.refDensity, 7) - 1);
+//        this.pressure = this.pressureCst * this.density;
+//        System.out.println("        Particle " + id + " density: " + density);
     }
 
     public double getPressure() {
@@ -333,7 +351,7 @@ public class Particle {
         }
     }
 
-    public void display(Graphics g, double x0, double y0, double zoom, int panelHeight) {
+    public void paint(Graphics g, double x0, double y0, double zoom, int panelHeight) {
 
         // Coordinates are expressed in the referential of the panel.
         int xApp = (int) (this.getX() * zoom + x0);
@@ -343,24 +361,50 @@ public class Particle {
 //        // The disk that represents the particle.
         this.computeColor();
         g.setColor(this.color);
-//        g.fillOval(xApp - apparentRadius, yApp - apparentRadius, 2 * apparentRadius, 2 * apparentRadius);
         // Color for the central dot and the border
         if (this.selected) {
             g.setColor(Color.blue);
         } else {
             g.setColor(this.color);
         }
-        int centerRadius = Math.max(2, apparentRadius / 10);
-        g.fillOval(xApp - centerRadius, yApp - centerRadius, 2 * centerRadius, 2 * centerRadius); // central dot
-        // Border
-        g.setColor(new Color(0, 0, 0, 128));
-        g.drawOval(xApp - apparentRadius, yApp - apparentRadius, 2 * apparentRadius, 2 * apparentRadius); // border
 
-        // g.setColor(Color.BLACK);
-//        g.drawString(this.nbNeighbors + "", xApp + apparentRadius, yApp);
-//        g.drawString(this.radius + "", xApp + apparentRadius, yApp + apparentRadius);
-        this.displayPreviousPositions(g, x0, y0, zoom, panelHeight);
-//        this.displayForce(g, x0, y0, zoom, panelHeight);
+        if (World.currentBehavior == World.Behavior.BOIDS) {
+
+            // Display the three disks
+            // Attraction area
+            g.setColor(attractionColor);
+            int diskRadius = (int) (attractionRadius * zoom);
+            g.drawOval(xApp - diskRadius, yApp - diskRadius, 2 * diskRadius, 2 * diskRadius);
+            // Orientation area
+            g.setColor(orientationColor);
+            diskRadius = (int) (orientationRadius * zoom);
+            g.drawOval(xApp - diskRadius, yApp - diskRadius, 2 * diskRadius, 2 * diskRadius);
+            // Repulsion area
+            g.setColor(repulsionColor);
+            diskRadius = (int) (repulsionRadius * zoom);
+            g.drawOval(xApp - diskRadius, yApp - diskRadius, 2 * diskRadius, 2 * diskRadius);
+
+            // Display center
+            int centerRadius = Math.min(5, (int) (repulsionRadius * zoom / 5));
+            g.fillOval(xApp - centerRadius, yApp - centerRadius, 2 * centerRadius, 2 * centerRadius); // central dot
+
+            this.displayForce(g, x0, y0, zoom, panelHeight);
+
+        } else {
+            // Display center; disk must be at least 3 pixels in diameter.
+            int centerRadius = Math.max(3, Math.min(5, (int) (repulsionRadius * zoom / 5)));
+            g.fillOval(xApp - centerRadius, yApp - centerRadius, 2 * centerRadius, 2 * centerRadius); // central dot
+            g.setColor(new Color(255, 0, 0, 128));
+            g.drawOval(xApp - apparentRadius, yApp - apparentRadius, 2 * apparentRadius, 2 * apparentRadius);
+
+            this.displayPreviousPositions(g, x0, y0, zoom, panelHeight);
+            this.displayForce(g, x0, y0, zoom, panelHeight);
+//            this.displaySpeed(g, x0, y0, zoom, panelHeight, 1.0, "v");
+        }
+
+        String s = ("V = " + this.speed).substring(0, 12) + (", F = " + this.force).substring(0, 12);
+        g.setColor(Color.black);
+        g.drawString(s, xApp + 15, yApp - 15);
     }
 
     public void displayNeighbors(Graphics g, double x0, double y0, double zoom, int panelHeight) {
@@ -379,12 +423,13 @@ public class Particle {
 
     public void displayForce(Graphics g, double x0, double y0, double zoom, int panelHeight) {
 
-        double scale = 0.0002 * zoom;
+        double scale = 0.02 * zoom;
 
         int xApp = (int) (this.getX() * zoom + x0);
         int yApp = (int) (panelHeight - (this.getY() * zoom + y0));
         int dxApp = (int) (scale * this.force.getX());
         int dyApp = (int) (scale * this.force.getY());
+//        System.out.println("Particle " + this.id + ", force is " + force.norme());
         g.setColor(Color.ORANGE);
         g.drawLine(xApp, yApp, xApp + dxApp, yApp - dyApp);
     }
@@ -415,13 +460,13 @@ public class Particle {
 
     public void displayPreviousPositions(Graphics g, double x0, double y0, double zoom, int panelHeight) {
 
-        g.setColor(Color.BLACK);
-        int apparentRadius = 1;
-        for (Vecteur v : this.positionList) {
-            int xApp = (int) (v.getX() * zoom + x0);
-            int yApp = (int) (panelHeight - (v.getY() * zoom + y0));
-            g.fillOval(xApp - apparentRadius, yApp - apparentRadius, 2 * apparentRadius + 1, 2 * apparentRadius + 1);
-        }
+//        g.setColor(Color.BLACK);
+//        int apparentRadius = 1;
+//        for (Vecteur v : this.positionList) {
+//            int xApp = (int) (v.getX() * zoom + x0);
+//            int yApp = (int) (panelHeight - (v.getY() * zoom + y0));
+//            g.fillOval(xApp - apparentRadius, yApp - apparentRadius, 2 * apparentRadius + 1, 2 * apparentRadius + 1);
+//        }
     }
 
     public String toString() {
@@ -430,12 +475,69 @@ public class Particle {
     }
 
     /**
-     * Compute the speed with the forces applied on the particle.
+     * Compute the influence of uniform gravity on the speed of the particle.
      */
-    public void computeSpeed(double dt, double gravite) {
+    public void computeGravityForce(double dt, double gravite) {
 
-        this.speed.setY(this.speed.getY() + gravite * dt);
-        this.speed = this.speed.sum(new Vecteur((dt / this.mass) * this.force.getX(), (dt / this.mass) * this.force.getY()));
+        this.force.increment(0, this.mass * gravite);
+//        if (id == 0) {
+//            System.out.println("Gravity on particle 0: " + this.mass * gravite);
+//        }
+    }
+
+    /**
+     * Compute the influence of the pressure to the force applied to this
+     * particle.
+     *
+     */
+    public void computePressureForce(Particle pj) {
+        double dx = pj.getX() - this.getX();
+        double dy = pj.getY() - this.getY();
+
+        Vecteur grad = Kernel.gradW(dx, dy, defaultRadius);
+//        System.out.println("Particle " + id);
+//        System.out.println("Grad: " + grad);
+//        System.out.println("Volume: " + this.volume + ", pj.volume: " + pj.volume
+//                + ", pj.pressure: " + pj.pressure);
+        Vecteur pressureForce = grad.mult((this.volume * pj.volume) * pj.pressure);
+//        if (id == 0) {
+//            System.out.println("Pressure force on particle 0: " + pressureForce.norme());
+//        }
+        this.force.increment(pressureForce);
+//        System.out.println("Force: " + this.force);
+    }
+
+    /**
+     * Compute the influence of the viscosity to the force applied to this
+     * particle.
+     *
+     * @param other The particle that applies a viscosity on the current
+     * particle.
+     */
+    public void computeViscosityForce(Particle other, double dt) {
+        double dx = other.getX() - this.getX();
+        double dy = other.getY() - this.getY();
+
+        Vecteur relativeSpeed = other.speed.diff(this.speed);
+
+        Vecteur viscForce = relativeSpeed.mult(-viscosity * dt);
+
+        this.force.increment(viscForce);
+        other.force.increment(viscForce.mult(-1));
+//        double r = Math.sqrt(dx * dx + dy * dy);
+//        double laplacian = Kernel.laplW(r, defaultRadius);
+//
+//        if (laplacian > 0) {
+////            System.out.println("Particle.computeViscosityForce(): Laplacian("
+////                    + r + ", " + defaultRadius + ") = " + laplacian);
+//
+//            this.addNeighbor(pj);
+//            Vecteur viscForce = pj.speed.mult(-viscosity * this.mass * pj.volume * laplacian);
+//
+//            this.force.increment(viscForce);
+//        } else {
+////            System.out.println("Laplacian is zero");
+//        }
     }
 
     public void resetSpeed() {
@@ -443,29 +545,50 @@ public class Particle {
     }
 
     /**
-     * Move the particle with respect to its current speed. Only a free-moving
+     * Change the speed of the particle, depending on the force that is applied
+     * to it (that force was already computed).
+     *
+     */
+    public void updateSpeed(double dt) {
+
+        // Special case for boids: prevent zero speed.
+        if (World.currentBehavior == World.Behavior.BOIDS) {
+            if (this.speed.norme() < 0.001) {
+
+                double vx = new Random().nextDouble() - 0.5;
+                double vy = new Random().nextDouble() - 0.5;
+                this.speed = new Vecteur(vx, vy);
+            }
+        }
+
+        // All cases:
+        if (movementAllowed) {
+            double dvx = dt * force.getX() / this.mass;
+            double dvy = dt * force.getY() / this.mass;
+
+            this.speed.increment(dvx, dvy);
+        }
+    }
+
+    /**
+     * Move the particle with respect to its current speed. Only a
+     * free-moving
      * particle will actually move; a non-allowed one will not.
      */
     public void move(double dt) {
-
         if (this.isMovementAllowed()) {
-            if (this.position.getX() == Double.NaN || this.position.getY() == Double.NaN) {
-                System.out.println("NaN particle");
-            }
-
+//            System.out.println("move p" + this.id);
             this.position = new Vecteur(this.position.getX() + this.speed.getX() * dt, this.position.getY() + this.speed.getY() * dt);
-            // this.dampenSpeed(0.9999);
-//            System.out.println("particle " + this + " moving, vx = " + this + speed.getX());
 
-            // Update the list of the previous speeds.
-            this.speedList.remove(0);
-            this.speedList.add(this.speed.clone());
-
-            // // Update the list of the previous positions.
-            if (this.nbPrevPos > 0) {
-                this.positionList.remove(0);
-                this.positionList.add(this.position.clone());
-            }
+//            // Update the list of the previous speeds.
+//            this.speedList.remove(0);
+//            this.speedList.add(this.speed.clone());
+//
+//            // Update the list of the previous positions.
+//            if (this.nbPrevPos > 0) {
+//                this.positionList.remove(0);
+//                this.positionList.add(this.position.clone());
+//            }
         }
     }
 
@@ -479,165 +602,17 @@ public class Particle {
     private void computeAverageSpeed() {
         double vx = 0;
         double vy = 0;
-        Vecteur v;
-        for (int i = 0; i < this.nMoy; i++) {
-            v = this.speedList.get(i);
-            vx = vx + v.getX();
-            vy = vy + v.getY();
-        }
-        if (this.vAvg == null) {
-            System.out.println("null tototototototo");
-        }
+//        Vecteur v;
+//        for (int i = 0; i < this.nMoy; i++) {
+//            v = this.speedList.get(i);
+//            vx = vx + v.getX();
+//            vy = vy + v.getY();
+//        }
+//        if (this.vAvg == null) {
+//            System.out.println("null tototototototo");
+//        }
         this.vAvg.setX(vx / this.nMoy);
         this.vAvg.setY(vy / this.nMoy);
-    }
-
-    /**
-     * Dampen the speed of the particle.
-     */
-    public void dampenSpeed(double f) {
-        this.speed = new Vecteur(f * this.speed.getX(), f * this.speed.getY());
-    }
-
-    /**
-     * Dampen the speed of the particle, with a specific factor on each axis.
-     */
-    public void dampenSpeed(double fX, double fY) {
-        this.speed = new Vecteur(fX * this.speed.getX(), fY * this.speed.getY());
-    }
-
-    /**
-     * Apply an external force on the particle.
-     */
-    public void receiveExternalForce(Vecteur f1) {
-        this.force = this.force.sum(f1);
-        // System.out.println("Force: " + this.force);
-    }
-
-    /**
-     * Apply on this particle a force that comes from another particle.
-     */
-    public void receiveForces(Particle p) {
-        this.receivePressureForces(p);
-        this.receiveViscosityForces(p);
-
-        double k = Kernel.w(this.getDistance(p), this.radius);
-        if (k > 0) {
-            if (this.serialNumber < p.serialNumber) {
-                this.incrementNbNeighbors();
-                p.incrementNbNeighbors();
-            }
-        }
-        // System.out.println("Force: " + this.force);
-    }
-
-    /**
-     * Receive a pressure force. This method modifies the values on the other
-     * particle as well.
-     */
-    private void receivePressureForces(Particle p) {
-
-        Vecteur diff = p.position.diff(this.position);
-
-        Vecteur uab = p.position.diff(this.position).normer();
-        double overlap = Math.max(0, (this.radius + p.radius) - p.getDistance(this));
-//        System.out.println("overlap 1: " + overlap);
-
-        if (diff.estNul()) {
-            // Special case, arbitrary random modification.
-            Random random = new Random();
-            this.force = this.force.sum(new Vecteur(0 /* r.nextFloat()-0.5 */, random.nextDouble() - 0.5));
-        } else if (Particle.rigidCollision && overlap > 0) {
-
-//            System.out.println("overlap: " + overlap);
-            // RIGID COLLISIONS MODEL
-            /*
-             * The referential is constructed as follow:
-             * Point A is the center of this sphere, point B is the center of parameter 'p';
-             * Point O is the contact point, middle of [AB];
-             * Unit vector uy starts at O in the direction of A;
-             * Unit vector ux starts at O and is such that (ux, uy) has the value +Pi/4;
-             */
-            Vecteur a = this.position;
-            Vecteur b = p.position;
-            Vecteur o = a.sum(b).mult(0.5);
-
-            Vecteur uy = a.diff(o).normer();
-            Vecteur ux = new Vecteur(uy.getY(), -uy.getX());
-
-            Vecteur vA = new Vecteur(this.getVx(), this.getVy());
-            Vecteur vB = new Vecteur(p.getVx(), p.getVy());
-            Vecteur vO = vA.sum(vB).mult(0.5);
-
-            // Converting to O-centered referential:
-            Vecteur vAo = vA.diff(vO);
-            // Converting to O-centered referential:
-            Vecteur vBo = vB.diff(vO);
-
-            double relativeSpeed = vA.dot(uy);
-            if (relativeSpeed < 0) {
-                // On collision, the ux-component of both speeds is conserved, the uy-component is inverted.
-
-                // Computing collision - computing x- and y-components of vAo (i.e. the speed of A relative to O):
-                Vecteur vAoX = ux.mult(vAo.dot(ux));
-                Vecteur vAoY = uy.mult(vAo.dot(uy));
-                Vecteur vAoAfter = vAoX.diff(vAoY);
-                // Converting back to the global referential:
-                this.setSpeed(vAoAfter.sum(vO));
-
-                // Computing collision - computing x- and y-components of vAo (i.e. the speed of A relative to O):
-                Vecteur vBoX = ux.mult(vBo.dot(ux));
-                Vecteur vBoY = uy.mult(vBo.dot(uy));
-                Vecteur vBoAfter = vBoX.diff(vBoY);
-                // Converting back to the global referential:
-                p.setSpeed(vBoAfter.sum(vO));
-
-            } else {
-                // Particles are going away from each other, or at rest.
-                // If the particles are already moving away, the resulting force is less intense or even zero.
-                // Vector uy is aligned with the two particles.
-                double df = overlap;
-                Vecteur repulsionForce = uy.mult(df);
-                this.speed.sum(repulsionForce);
-                p.speed.diff(repulsionForce);
-            }
-        } else {
-
-            // SPH-inspired MODEL
-            Vecteur dF = uab.clone();
-            double value;
-            double threshold = (this.radius + p.radius) / 4;
-            if (overlap > threshold) {
-                value = -overlap;
-            } else if (overlap > 0) {
-                value = overlap * (-overlap / threshold);
-            } else {
-                value = 0;
-            }
-
-            dF = dF.mult(value * 15);
-            this.force = this.force.sum(dF);
-            p.force = p.force.diff(dF);
-        }
-    }
-
-    private void receiveViscosityForces(Particle p) {
-
-        double overlap = Math.max(0, (this.radius + p.radius) - p.getDistance(this));
-//        System.out.println("overlap: " + overlap + ", rad sum: " + (this.radius + p.radius));
-        if (overlap > 0) {
-
-            // Velocity of particle 1 (this) in the referential of particle 2 (parameter):
-            Vecteur v12 = this.speed.diff(p.speed);
-            // Force applied by particle 2 on particle 1:
-
-            Vecteur dF21 = this.speed.diff(p.speed).mult(-this.viscosity);
-
-            // We apply the viscosity to both particles. TODO: need to apply it only once.
-//            System.out.println("viscosity force: " + dF21.norme());
-            this.force = this.force.sum(dF21);
-            p.force = p.force.diff(dF21);
-        }
     }
 
     /**
@@ -645,21 +620,20 @@ public class Particle {
      * interpolate its values.
      */
     private void computeColor() {
+        this.color = ramp.getValue(this.density);
 
-        this.red = 0;
-        this.green = 0;
-        this.blue = 0;
-
-        // Use a parameter of the particle to compute its color.
-        // Version 1: density
-        for (int i = 0; i < this.coloredPointList.size(); i++) {
-            this.incrementColor(this.coloredPointList.get(i).getColor(this.density));
-        }
-
-        this.applyColorCoefficientThreshold();
-
-        this.color = new Color(this.red, this.green, this.blue, this.alpha);
-
+//        this.red = 0;
+//        this.green = 0;
+//        this.blue = 0;
+//
+//        // Use a parameter of the particle to compute its color.
+//        // Version 1: density
+//        for (int i = 0; i < this.coloredPointList.size(); i++) {
+//            this.incrementColor(this.coloredPointList.get(i).getColor(this.density));
+//        }
+//        this.applyColorCoefficientThreshold();
+//
+//        this.color = new Color(this.red, this.green, this.blue, this.alpha);
 //        if (this.isCollidingWithRectangle) {
 //            this.color = Color.red;
 //        } else {
@@ -743,36 +717,35 @@ public class Particle {
         this.movementAllowed = allowed;
     }
 
-    private void setColorScale() {
-        this.coloredPointList = new ArrayList<>();
-        switch (this.type) {
-            case "typeA":
-                this.coloredPointList.add(new PointCouleur(0, 1, 255, 0, 0));
-                this.coloredPointList.add(new PointCouleur(1, 1, 0, 0, 255));
-                break;
-            case "typeB":
-                this.coloredPointList.add(new PointCouleur(0, 1, 0, 255, 0));
-                this.coloredPointList.add(new PointCouleur(1, 1, 0, 128, 128));
-                break;
-            case "typeC":
-                this.coloredPointList.add(new PointCouleur(0, 1, 0, 0, 255));
-                this.coloredPointList.add(new PointCouleur(1, 1, 128, 128, 255));
-                break;
-            default:
-                this.coloredPointList.add(new PointCouleur(0, 1, 128, 128, 128));
-        }
-        this.alpha = 128;
-
+//    private void setColorScale() {
+//        this.coloredPointList = new ArrayList<>();
+//        switch (this.type) {
+//            case "typeA":
+//                this.coloredPointList.add(new PointCouleur(0, 1, 255, 0, 0));
+//                this.coloredPointList.add(new PointCouleur(1, 1, 0, 0, 255));
+//                break;
+//            case "typeB":
+//                this.coloredPointList.add(new PointCouleur(0, 1, 0, 255, 0));
+//                this.coloredPointList.add(new PointCouleur(1, 1, 0, 128, 128));
+//                break;
+//            case "typeC":
+//                this.coloredPointList.add(new PointCouleur(0, 1, 0, 0, 255));
+//                this.coloredPointList.add(new PointCouleur(1, 1, 128, 128, 255));
+//                break;
+//            default:
+//                this.coloredPointList.add(new PointCouleur(0, 1, 128, 128, 128));
+//        }
+//        this.alpha = 128;
+//
 //        this.coloredPointList.add(new PointCouleur(1, 1, 255, 0, 0)); // red
-//        this.coloredPointList.add(new PointCouleur(1.1, 1, 255, 128, 0)); // orange
-//        this.coloredPointList.add(new PointCouleur(1.2, 1, 255, 255, 0)); // yellow
-//        this.coloredPointList.add(new PointCouleur(1.4, 1, 230, 230, 230)); // gray
-//        this.coloredPointList.add(new PointCouleur(1.8, 1, 0, 255, 255)); // light blue
-//        this.coloredPointList.add(new PointCouleur(2.6, 1, 255, 0, 255)); // violet
-//        this.coloredPointList.add(new PointCouleur(4.2, 1, 0, 0, 0)); // black
-//        this.coloredPointList.add(new PointCouleur(7.4, 1, 128, 128, 128)); // gray
-    }
-
+//        this.coloredPointList.add(new PointCouleur(2, 1, 255, 128, 0)); // orange
+//        this.coloredPointList.add(new PointCouleur(3, 1, 255, 255, 0)); // yellow
+//        this.coloredPointList.add(new PointCouleur(4, 1, 230, 230, 230)); // gray
+//        this.coloredPointList.add(new PointCouleur(5, 1, 0, 255, 255)); // light blue
+//        this.coloredPointList.add(new PointCouleur(6, 1, 255, 0, 255)); // violet
+//        this.coloredPointList.add(new PointCouleur(7, 1, 0, 0, 0)); // black
+//        this.coloredPointList.add(new PointCouleur(8, 1, 128, 128, 128)); // gray
+//    }
     /**
      * If the other particle is of a given type (for the moment, the type is
      * defined via the radius), then the two particles change their nature.
@@ -798,32 +771,32 @@ public class Particle {
 
     public void setType(String newType) {
         this.type = newType;
-        this.setColorScale();
+//        this.setColorScale();
         this.setSizeFromType();
     }
 
     public void setSizeFromType() {
 
         switch (type) {
-            case "typeA":
-                this.radius = 1;
-                this.mass = 0.02;
-                this.alpha = 100;
-                break;
-            case "typeB":
-                this.radius = 1;
-                this.mass = 0.02;
-                this.alpha = 100;
-                break;
-            case "typeC":
-                this.radius = 3;
-                this.mass = 0.02;
-                this.alpha = 100;
-                break;
-            default:
-                this.radius = 13;
-                this.mass = 0.05;
-                this.alpha = 50;
+        case "typeA":
+            this.radius = 1;
+            this.mass = 0.02;
+            this.alpha = 100;
+            break;
+        case "typeB":
+            this.radius = 1;
+            this.mass = 0.02;
+            this.alpha = 100;
+            break;
+        case "typeC":
+            this.radius = 3;
+            this.mass = 0.02;
+            this.alpha = 100;
+            break;
+        default:
+            this.radius = 13;
+            this.mass = 0.05;
+            this.alpha = 50;
         }
     }
 
@@ -854,7 +827,8 @@ public class Particle {
     }
 
     /**
-     * Apply gravity to the speeds of both this particle and the parameter.
+     * Apply gravity to the speed of this particle. This changes the speeds of
+     * both particles.
      *
      * @param other the second particle implicated in this gravitational
      * interaction.
@@ -862,11 +836,16 @@ public class Particle {
      */
     public void pullWithGravity(Particle other, double dt) {
 
+//        // Do not apply gravity when particles get too close
+        double minDistanceSquared = 0.01;
         double distanceSquared = distanceAuCarre(other);
         double distance = Math.sqrt(distanceSquared);
-        double gravConstant = 1000000.0;
 
-        double gravityForce = gravConstant * this.mass * other.mass / distanceSquared;
+        // Cap the force to a maximum value
+        if (distanceSquared > minDistanceSquared) {
+            distanceSquared = minDistanceSquared;
+        }
+        double gravityForce = World.universalGravityConstant * this.mass * other.mass / distanceSquared;
 
         // Unit vector
         double dx = (other.position.getX() - this.position.getX()) / distance;
@@ -875,8 +854,235 @@ public class Particle {
         // Force applied on this particle by other
         double dfX = gravityForce * dx;
         double dfY = gravityForce * dy;
+        this.force.increment(dfX, dfY);
+        other.force.increment(-dfX, -dfY);
+//        System.out.println("pull");
+//        System.out.println(this.id + " force: " + this.force);
+//        System.out.println(other.id + " force: " + other.force);
+//        }
+    }
 
-        this.speed.increment(dfX * dt, dfY * dt);
-        other.speed.increment(-dfX * dt, -dfY * dt);
+    /**
+     * Set the volume of the particle.
+     *
+     * @param newVolume
+     */
+    public void setVolume(double newVolume) {
+        this.volume = newVolume;
+    }
+
+    /**
+     * Increase the volume.
+     *
+     * @param increment the amount by which the volume is increased.
+     */
+    public void increaseVolume(double increment) {
+        volume += increment;
+    }
+
+    protected void computeBoidInfluence(Particle other) {
+        if (this == other) {
+            // Do not compute influence of the current particle on itself
+            return;
+        }
+
+        double distance = this.getDistance(other);
+
+        double dx = other.getX() - this.getX();
+        double dy = other.getY() - this.getY();
+        Vecteur unitVect = new Vecteur(dx, dy).normer();
+
+        if (distance < repulsionRadius) {
+            // The particles repel
+            double repulsionFactor = 0.5;
+            Vecteur dF = unitVect.mult(repulsionFactor);
+            this.force.increment(dF.mult(-1));
+        } else if (distance < orientationRadius) {
+            // Speeds tend to align
+            double mixFactor = 0.01; // 0: no mix, 1: perfect average instantly
+            Vecteur newSpeedThis = this.speed.mult(1 - mixFactor).sum(other.speed.mult(mixFactor));
+
+            this.setSpeed(newSpeedThis);
+
+        } else if (distance < attractionRadius) {
+            // Particles attract
+            double attractionFactor = 9.5;
+            Vecteur dF = unitVect.mult(attractionFactor);
+            this.force.increment(dF);
+        }
+        // If too far away, no interaction happens.
+    }
+
+    void computeLennardJonesForce(Particle other) {
+
+        if (this != other) {
+//            System.out.println("Before: force is " + force);
+
+            double distanceSquared = distanceAuCarre(other);
+            double distance = Math.sqrt(distanceSquared);
+
+            // Unit vector
+            double dx = (other.position.getX() - this.position.getX()) / distance;
+            double dy = (other.position.getY() - this.position.getY()) / distance;
+
+            double r0 = 1;
+            double rAB = distance;
+            double x = rAB / r0;
+            double ljConst = 0.1;
+            double p12 = Math.pow(x, 12);
+            double p4 = Math.pow(x, 4);
+            double lJForce = ljConst * (p12 - p4);
+//            System.out.println("rAB: " + rAB + ", x: " + x + ", p12: " + p12 + ", p4: " + p4 + ", ljForce: " + lJForce);
+
+            // Force applied on this particle by other
+            double dfX = lJForce * dx;
+            double dfY = lJForce * dy;
+            this.force.increment(dfX, dfY);
+//            System.out.println("After : force is " + force);
+//            System.out.println("-------------------------------------------------");
+        }
+    }
+
+    void computeCustomForce(Particle other) {
+
+        if (this != other) {
+
+            double distanceSquared = distanceAuCarre(other);
+            double distance = Math.sqrt(distanceSquared);
+
+            // Unit vector
+            double dx = (other.position.getX() - this.position.getX()) / distance;
+            double dy = (other.position.getY() - this.position.getY()) / distance;
+
+            double customForce = 0;
+
+            double x = distance / radius;
+
+            // Hyperbolic - cubic force
+            // 0: infinite repulsion
+            // x1: force is zero
+            // x2: maximal attraction (aMax)
+            // 1 and more: force is zero
+            double x1 = 0.3;
+            double x2 = 0.5;
+            double aMax = 0.001;
+
+            if (x < x1) {
+                // Hyperbolic repulsion
+                customForce = -x1 / x;
+//                System.out.println("x < x1, customForce = " + customForce);
+            } else if (x < x2) {
+                // cubic attraction
+                double xONE = (x1 - x2);
+                double xTWO = xONE * xONE;
+                double xTHREE = xONE * xTWO;
+
+                double a = (2 * xONE * aMax - xTWO * (aMax - 1 / x1)) / (3 * xTWO * xTWO - 2 * xONE * xTHREE);
+                double b = (3 * xTWO * aMax - xTHREE * (aMax - 1 / x1)) / (2 * xONE * xTHREE - 3 * xTWO * xTWO);
+                double c = aMax;
+
+                customForce = a * (x - x2) * (x - x2) * (x - x2) + b * (x - x2) * (x - x2) + c;
+//                System.out.println("x1 < x < x2, customForce = " + customForce);
+
+            } else if (x < 1) {
+                customForce = 0;
+//                System.out.println("x2 < x < 1, customForce = " + customForce);
+
+            } else {
+                // Force is zero
+                customForce = 0;
+//                System.out.println("1 < x, customForce = " + customForce);
+            }
+
+            // Linear force, leads to circles of particles.
+//            // [0, x1]: force is repulsive
+//            // x1: force is zero
+//            // x2: force is max
+//            // xR and more: force is zero
+//            double x1 = 1;//0.3;
+//            double x2 = 1;//0.5;
+//            double xR = 1;
+//            double a1 = 1; // intensity of max repulsion
+//            double a0 = 0.5; // intensity of max attraction
+//            if (x <= x1) {
+//                customForce = a1 * x / x1 - a1;
+//            } else if (x <= x2) {
+//                customForce = a0 * (x - x1) / (x2 - x1);
+//            } else if (x <= xR) {
+//                customForce = a0 - a0 * (x - x2) / (xR - x2);
+//            } else {
+//                customForce = 0;
+//            }
+//            System.out.println("f = " + customForce);
+            double dfX = customForce * dx;
+            double dfY = customForce * dy;
+
+            this.force.increment(dfX, dfY);
+        }
+    }
+
+    /**
+     * Change the speed of both particles involved in the collision.
+     * This computation only takes place from the particle with the lowest id.
+     *
+     * @param other
+     */
+    public void computeCollision(Particle other) {
+//        System.out.println(this.id + ".computeCollision(" + other.id + ");");
+        if (other != this) {
+
+            double distance = this.getDistance(other);
+//            System.out.println("distance: " + distance + ", radii: " + this.radius + ", " + other.radius);
+
+            if (distance < this.radius + other.radius) {
+
+                Vecteur uy = this.position.diff(other.position).normer();
+                Vecteur ux = new Vecteur(uy.getY(), -uy.getX());
+
+//                double f0 = 1.0;
+//                double d0 = distance / (this.radius + other.radius);
+//                if (Math.abs(d0) < 1) {
+//                    double forceFactor = f0 * (1 - d0);
+//                    Vecteur collisionForce = uy.mult(forceFactor);
+//                    this.force = this.force.sum(collisionForce);
+//                    other.force = other.force.sum(collisionForce.mult(-1));
+//                }
+//                // Speed of the barycenter, in a global frame of reference
+//                Vecteur vM = this.speed.sum(other.speed).mult(0.5);
+//                // Speeds of the particles, in the local M reference
+//                Vecteur vA = this.speed.diff(vM);
+//                Vecteur vB = other.speed.diff(vM);
+//                System.out.println("init  vA: " + vA + ", init  vB: " + vB);
+//                this.setSpeed(vA);
+//                other.setSpeed(vB);
+//                if (vA.dot(vB) < 0) {
+//                    // Particles moving toward each other
+//                this.setSpeed(this.speed.mult(-1));
+//                other.setSpeed(other.speed.mult(-1));
+                // No reflection on axis ux :
+//                Vecteur newVaX = ux.mult(vA.dot(ux));
+                // Reflection on axis uy :
+//                Vecteur newVaY = uy.mult(-vA.dot(uy));
+//                Vecteur finalVa = newVaX.sum(newVaY);
+//
+                // No reflection on axis ux :
+//                Vecteur newVbX = ux.mult(vB.dot(ux));
+                // Reflection on axis uy :
+//                Vecteur newVbY = uy.mult(-vB.dot(uy));
+//                Vecteur finalVb = newVbX.sum(newVbY);
+//
+//                Vecteur newVaX = ux.mult(vA.dot(ux));
+//                Vecteur newVbX = ux.mult(vB.dot(ux));
+//                Vecteur newVaY = uy.mult(-vA.dot(uy));
+//                Vecteur newVbY = uy.mult(-vB.dot(uy));
+//                Vecteur finalVa = newVaX.sum(newVaY);
+//                Vecteur finalVb = newVbX.sum(newVbY);
+//
+//                this.setSpeed(finalVa);
+//                other.setSpeed(finalVb);
+//                System.out.println("final vA: " + finalVa + ", final vB: " + finalVb);
+//                }
+            }
+        }
     }
 }

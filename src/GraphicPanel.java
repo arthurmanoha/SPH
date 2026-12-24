@@ -1,6 +1,7 @@
-
 import java.awt.Color;
 import java.awt.Graphics;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 
 public class GraphicPanel extends JPanel {
@@ -15,30 +16,31 @@ public class GraphicPanel extends JPanel {
 
     public GraphicPanel(World t) {
         this.terrain = t;
-        this.x0 = 616.152519;
-        this.y0 = 326.769849;
-        this.zoom = 17.489468;
+        this.x0 = 584;
+        this.y0 = 397;
+        this.zoom = 96;
         isDuplicating = false;
     }
 
     public void paintComponent(Graphics g) {
+//        System.out.println("paint GraphicPanel, x0 " + x0 + ", y0: " + y0 + ", zoom: " + zoom);
 
         long startDate = System.currentTimeMillis();
         g.setColor(Color.white);
         g.fillRect(0, 0, this.getWidth(), this.getHeight());
-        this.terrain.display(g, this.x0, this.y0, this.zoom, this.getHeight(), this.getWidth());
+        this.terrain.paint(g, this.x0, this.y0, this.zoom, this.getHeight(), this.getWidth());
         long endDate = System.currentTimeMillis();
 //        System.out.println("repaint time: " + (double) (endDate - startDate) / 1000);
     }
 
     public void translateHorizontally(double dx) {
         this.x0 = this.x0 + dx;
-//        System.out.println("x0 = " + x0);
+        System.out.println("x0 = " + x0);
     }
 
     public void translateVertically(double dy) {
         this.y0 = this.y0 + dy;
-//        System.out.println("y0 = " + y0);
+        System.out.println("y0 = " + y0);
     }
 
     /**
@@ -65,7 +67,7 @@ public class GraphicPanel extends JPanel {
 
         this.zoom = this.zoom * factor;
 
-//        System.out.println("zoom = " + zoom);
+        System.out.println("zoom = " + zoom);
     }
 
     /**
@@ -185,5 +187,13 @@ public class GraphicPanel extends JPanel {
 
     public void toggleReaction() {
         terrain.toggleReaction();
+    }
+
+    public void createTorus() {
+        System.out.println("Creating torus");
+        JFrame f = new JFrame();
+        int nbParticules = Integer.valueOf(JOptionPane.showInputDialog(this, "nbParticules"));
+        double radius = Double.valueOf(JOptionPane.showInputDialog(this, "Radius"));
+        terrain.createTorus(nbParticules, radius);
     }
 }

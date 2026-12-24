@@ -1,11 +1,11 @@
 /* Cette énumération définit les noms des différents outils disponibles. */
-
 public enum Tool {
     PARTICLE_SELECTION,
     SELECTION_CARREAUX,
     RECTANGLE,
     RECTANGLE_SELECTION,
     PARTICLE_CREATION,
+    FIXED_PARTICLE_CREATION,
     CREATION_CARREAUX,
     SOURCE_SQUARE,
     HOLE_SQUARE,
